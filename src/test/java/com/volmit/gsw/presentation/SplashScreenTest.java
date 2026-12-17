@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SplashScreenTest {
     @Test
     void keepsRuntimeMetadataInOneAlignedColumn() {
-        String banner = SplashScreen.render(new SplashScreen.BannerInfo("2.8.0", "Paper 26.3", 25, "2026-10-14"));
+        String banner = SplashScreen.render(new SplashScreen.BannerInfo("2.8.0", "Paper 26.4", 25, "2026-10-14"));
         List<String> rows = ChatColor.stripColor(banner).lines().skip(1).toList();
         assertEquals(6, rows.size());
         int column = rows.get(1).indexOf("GamemodeSwitcher");
@@ -20,7 +20,7 @@ class SplashScreenTest {
             assertEquals(column, rows.get(row).indexOf(fields.get(row - 1)));
         }
         assertTrue(rows.get(2).endsWith("Version: 2.8.0"));
-        assertTrue(rows.get(4).endsWith("Server: Paper 26.3 | MC Support: 26.1-26.3"));
+        assertTrue(rows.get(4).endsWith("Server: Paper 26.4 | MC Support: 26.1-26.4"));
         assertTrue(rows.get(5).endsWith("Java: 25 | Date: 2026-10-14"));
     }
 
