@@ -25,7 +25,7 @@ apply plugin: 'art.arcane.volmit-packaging'
 tasks.named('slimJar').get()
 
 group = 'com.volmit'
-version = '2.0.0'
+version = '2.0.1'
 
 String minecraftRange = providers.gradleProperty('bukkitMinecraftRange').get()
 if (!(minecraftRange ==~ /\d+\.\d+-\d+\.\d+(?:\.\d+)?/)) {
