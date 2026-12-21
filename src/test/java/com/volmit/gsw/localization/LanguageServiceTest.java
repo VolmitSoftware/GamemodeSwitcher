@@ -287,9 +287,9 @@ class LanguageServiceTest {
         service.reload("fr_FR");
 
         String rendered = service.render(SwitcherMessages.STATUS_COMPATIBILITY, MessageArgs.builder()
-                .untrusted("java", "25").untrusted("minecraft", "26.1-26.4")
+                .untrusted("java", "25").untrusted("minecraft", "26.1-26.4.1")
                 .untrusted("scheduler", "Folia").build());
-        assertThat(rendered).contains("Java 25 / Minecraft 26.1-26.4", "Folia");
+        assertThat(rendered).contains("Java 25 / Minecraft 26.1-26.4.1", "Folia");
         assertThat(Files.readString(service.languageFile("fr_FR").toPath())).isEqualTo(original);
         service.close();
     }

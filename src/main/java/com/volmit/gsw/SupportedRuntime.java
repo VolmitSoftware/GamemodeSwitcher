@@ -11,7 +11,7 @@ public final class SupportedRuntime {
     public static final int MINIMUM_JAVA = 25;
 
     private static final String METADATA = "gamemodeswitcher-build.properties";
-    private static final Pattern RANGE = Pattern.compile("(\\d+)\\.(\\d+)-(\\d+)\\.(\\d+)");
+    private static final Pattern RANGE = Pattern.compile("(\\d+)\\.(\\d+)-(\\d+)\\.(\\d+)(?:\\.\\d+)?");
     private static final Pattern MINECRAFT_VERSION = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.\\d+)?(?:\\.build\\.\\d+-(?:stable|beta|alpha)|-R\\d+\\.\\d+(?:-SNAPSHOT)?)?");
     private static final String MINECRAFT_RANGE = loadRange();
 

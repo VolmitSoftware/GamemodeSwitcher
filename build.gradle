@@ -28,8 +28,8 @@ group = 'com.volmit'
 version = '2.0.0'
 
 String minecraftRange = providers.gradleProperty('bukkitMinecraftRange').get()
-if (!(minecraftRange ==~ /\d+\.\d+-\d+\.\d+/)) {
-    throw new GradleException('bukkitMinecraftRange must look like 26.1-26.4')
+if (!(minecraftRange ==~ /\d+\.\d+-\d+\.\d+(?:\.\d+)?/)) {
+    throw new GradleException('bukkitMinecraftRange must look like 26.1-26.4.1')
 }
 TaskProvider<WriteProperties> buildMetadataTask = tasks.register('generateBuildMetadata', WriteProperties) {
     destinationFile.set(layout.buildDirectory.file('generated/build-metadata/gamemodeswitcher-build.properties'))
@@ -104,8 +104,8 @@ configurations {
 Map<String, String> compatibilityApis = [
         StablePaper: 'io.papermc.paper:paper-api:26.3.build.178-stable',
         StableSpigot: 'org.spigotmc:spigot-api:26.3-R0.1-SNAPSHOT',
-        LatestPaper: 'io.papermc.paper:paper-api:26.4.build.58-alpha',
-        LatestSpigot: 'org.spigotmc:spigot-api:26.4-R0.1-SNAPSHOT'
+        LatestPaper: 'io.papermc.paper:paper-api:26.4.1.build.81-alpha',
+        LatestSpigot: 'org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT'
 ]
 compatibilityApis.each { String target, String api ->
     Configuration compatibility = configurations.create("${target.uncapitalize()}Compatibility") {
