@@ -102,7 +102,10 @@ configurations {
 }
 
 Map<String, String> compatibilityApis = [
-        StablePaper: 'io.papermc.paper:paper-api:26.3.build.178-stable',
+        MinimumPaper: 'io.papermc.paper:paper-api:26.1.2.build.74-stable',
+        Paper262: 'io.papermc.paper:paper-api:26.2.build.121-stable',
+        Spigot262: 'org.spigotmc:spigot-api:26.2-R0.1-SNAPSHOT',
+        StablePaper: 'io.papermc.paper:paper-api:26.3.build.277-stable',
         StableSpigot: 'org.spigotmc:spigot-api:26.3-R0.1-SNAPSHOT',
         LatestPaper: 'io.papermc.paper:paper-api:26.4.1.build.81-alpha',
         LatestSpigot: 'org.spigotmc:spigot-api:26.4.1-R0.1-SNAPSHOT'
@@ -170,7 +173,7 @@ slimJar {
 }
 
 tasks.named('shadowJar').configure {
-    archiveClassifier.set('')
+    archiveFileName.set("${rootProject.name} v${project.version} [CraftBukkit] ${minecraftRange}.jar")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     minimize {
         exclude(dependency('de.crazydev22.slimjar.helper:.*:.*'))
@@ -333,12 +336,15 @@ tasks.named('check').configure {
     dependsOn('verifyJava25Artifact', 'verifyJava25Libraries')
 }
 
+// VolmLib registers packedJar after project evaluation.
+def distributionJar = providers.provider { tasks.named('packedJar').get().outputJar.get().asFile }
+
 tasks.register('buildSwiftSwamp', Copy) {
     group = 'development'
     description = 'Builds, verifies, and stages GamemodeSwitcher in the workspace BUILDS directory.'
     dependsOn('check', 'packedJar')
     outputs.upToDateWhen { false }
-    from({ tasks.named('packedJar').get().outputJar })
+    from(distributionJar)
     into(providers.gradleProperty('buildsDirectory').orElse('../BUILDS'))
     rename { String ignored -> 'GamemodeSwitcher.jar' }
 }
@@ -348,7 +354,7 @@ publishing {
     publications {
         gamemodeSwitcher(MavenPublication) {
             artifactId = 'gamemodeswitcher'
-            artifact(layout.buildDirectory.file("libs/${rootProject.name}-${project.version}-packed.jar")) {
+            artifact(distributionJar) {
                 builtBy('packedJar')
             }
             artifact(tasks.named('sourcesJar'))
@@ -384,7 +390,8 @@ pluginPackaging {
                 'com/volmit/gsw/libs/slimjar/app/builder/SpigotApplicationBuilder.class'
             ]
             forbiddenPrefixes = [
-                'org/bukkit/', 'io/papermc/', 'net/minecraft/',
+                'org/bukkit/', 'org/spigotmc/', 'io/papermc/', 'net/minecraft/',
+                'io/github/slimjar/', 'languages/', 'org/junit/', 'org/mockito/', 'org/assertj/',
                 'org/gradle/', 'art/arcane/volmit/packaging/', 'art/arcane/volmlib/',
                 'com/google/gson/', 'com/moandjiezana/toml/', 'net/kyori/', 'org/bstats/',
                 'com/volmit/gsw/libs/gson/', 'com/volmit/gsw/libs/toml/',
@@ -398,3 +405,5 @@ configurations.configureEach {
     resolutionStrategy.cacheChangingModulesFor(0, 'seconds')
     resolutionStrategy.cacheDynamicVersionsFor(0, 'seconds')
 }
+
+apply from: 'gradle/multiplexor.gradle'

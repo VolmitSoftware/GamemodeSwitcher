@@ -16,14 +16,17 @@ import art.arcane.volmlib.util.localization.PluginLanguageService;
 import art.arcane.volmlib.util.localization.TextValue;
 import art.arcane.volmlib.util.localization.TomlLanguageEditor;
 import art.arcane.volmlib.util.localization.TomlLanguageParser;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.net.InetSocketAddress;
+import java.io.InputStream;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +42,11 @@ import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class LanguageServiceTest {
     @TempDir
@@ -99,18 +107,17 @@ class LanguageServiceTest {
 
     @Test
     void installStillCompletesWhenTheWatcherNotificationFails() throws Exception {
-        try (LoopbackRepository repository = new LoopbackRepository()) {
-            repository.files.put(LoopbackRepository.REVISION_ONE + "/de_DE", "[mode]\ncreative = \"Bauen\"\n");
-            LanguageService service = repository.service(directory);
-            service.setSelfWriteListener((file, content) -> {
-                throw new IllegalStateException("Observer failed");
-            });
-            try {
-                assertThat(service.requestInstall("de_DE").get(10L, TimeUnit.SECONDS)).contains("Bauen");
-                assertThat(service.prepare("de_DE").selectionReady()).isTrue();
-            } finally {
-                service.close();
-            }
+        TestRepository repository = new TestRepository();
+        repository.files.put(TestRepository.REVISION_ONE + "/de_DE", "[mode]\ncreative = \"Bauen\"\n");
+        LanguageService service = repository.service(directory);
+        service.setSelfWriteListener((file, content) -> {
+            throw new IllegalStateException("Observer failed");
+        });
+        try {
+            assertThat(service.requestInstall("de_DE").get(10L, TimeUnit.SECONDS)).contains("Bauen");
+            assertThat(service.prepare("de_DE").selectionReady()).isTrue();
+        } finally {
+            service.close();
         }
     }
 
@@ -127,78 +134,73 @@ class LanguageServiceTest {
 
     @Test
     void upstreamSyncMergesTheBranchHeadAndKeepsLocalEditsAndCustomFiles() throws Exception {
-        try (LoopbackRepository repository = new LoopbackRepository()) {
-            repository.files.put(LoopbackRepository.REVISION_ONE + "/fr_FR",
-                    "# fr v1\n\n[mode]\nsurvival = \"Survie\"\ncreative = \"Créatif\"\n");
-            LanguageService service = repository.service(directory);
-            List<String> selfWrites = new ArrayList<>();
-            service.setSelfWriteListener((file, content) -> selfWrites.add(file.getName()));
-            try {
-                service.reload("en_US");
-                PluginLanguageService selections = selections(service);
-                UUID playerId = UUID.randomUUID();
+        TestRepository repository = new TestRepository();
+        repository.files.put(TestRepository.REVISION_ONE + "/fr_FR",
+                "# fr v1\n\n[mode]\nsurvival = \"Survie\"\ncreative = \"Créatif\"\n");
+        LanguageService service = repository.service(directory);
+        List<String> selfWrites = new ArrayList<>();
+        service.setSelfWriteListener((file, content) -> selfWrites.add(file.getName()));
+        try {
+            service.reload("en_US");
+            PluginLanguageService selections = selections(service);
+            UUID playerId = UUID.randomUUID();
 
-                assertThat(service.requestInstall("fr_FR").get(10L, TimeUnit.SECONDS)).contains("Survie");
-                assertThat(directory.resolve("languages/.upstream/fr_FR.toml")).isRegularFile();
-                assertThat(directory.resolve("languages/.upstream/upstream.properties")).isRegularFile();
-                assertThat(selfWrites).contains("fr_FR.toml");
-                selections.selectPlayer(playerId, "fr_FR").get(5L, TimeUnit.SECONDS);
-                assertThat(LanguageAudience.call(playerId, () -> service.render(SwitcherMessages.MODE_SURVIVAL)))
-                        .isEqualTo("Survie");
+            assertThat(service.requestInstall("fr_FR").get(10L, TimeUnit.SECONDS)).contains("Survie");
+            assertThat(directory.resolve("languages/.upstream/fr_FR.toml")).isRegularFile();
+            assertThat(directory.resolve("languages/.upstream/upstream.properties")).isRegularFile();
+            assertThat(selfWrites).contains("fr_FR.toml");
+            selections.selectPlayer(playerId, "fr_FR").get(5L, TimeUnit.SECONDS);
+            assertThat(LanguageAudience.call(playerId, () -> service.render(SwitcherMessages.MODE_SURVIVAL)))
+                    .isEqualTo("Survie");
 
-                service.updateMessage("fr_FR", SwitcherMessages.MODE_CREATIVE.id(), "Bâtisseur");
-                String custom = "[meta]\nname = \"Pirate Speak\"\nbase = \"fr_FR\"\n\n[mode]\nsurvival = \"Arr\"\n";
-                write("pirate", custom);
-                repository.revision.set(LoopbackRepository.REVISION_TWO);
-                repository.files.put(LoopbackRepository.REVISION_TWO + "/fr_FR",
-                        "# fr v2\n\n[mode]\nsurvival = \"Survie v2\"\ncreative = \"Créatif v2\"\nadventure = \"Aventure\"\n");
+            service.updateMessage("fr_FR", SwitcherMessages.MODE_CREATIVE.id(), "Bâtisseur");
+            String custom = "[meta]\nname = \"Pirate Speak\"\nbase = \"fr_FR\"\n\n[mode]\nsurvival = \"Arr\"\n";
+            write("pirate", custom);
+            repository.revision.set(TestRepository.REVISION_TWO);
+            repository.files.put(TestRepository.REVISION_TWO + "/fr_FR",
+                    "# fr v2\n\n[mode]\nsurvival = \"Survie v2\"\ncreative = \"Créatif v2\"\nadventure = \"Aventure\"\n");
 
-                LanguageUpstreamSync.SyncReport report = service.updateAction().update().get(10L, TimeUnit.SECONDS);
+            LanguageUpstreamSync.SyncReport report = service.updateAction().update().get(10L, TimeUnit.SECONDS);
 
-                assertThat(report.failure()).isEmpty();
-                assertThat(report.changedLocales()).containsExactly("fr_FR");
-                LanguageCatalogMerge.MergeResult result = report.merged().get("fr_FR");
-                assertThat(result.kept()).containsExactly(SwitcherMessages.MODE_CREATIVE.id());
-                assertThat(result.added()).containsExactly(SwitcherMessages.MODE_ADVENTURE.id());
-                String merged = Files.readString(service.languageFile("fr_FR").toPath());
-                assertThat(merged).startsWith("# fr v2\n").contains("Survie v2", "Bâtisseur", "Aventure")
-                        .doesNotContain("Créatif v2");
-                assertThat(Files.readString(directory.resolve("languages/.upstream/fr_FR.toml"))).contains("Créatif v2");
-                assertThat(Files.readString(service.languageFile("pirate").toPath())).isEqualTo(custom);
-                assertThat(LanguageAudience.call(playerId, () -> service.render(SwitcherMessages.MODE_ADVENTURE)))
-                        .isEqualTo("Aventure");
-                assertThat(service.upstreamStatus()).isPresent();
-                assertThat(service.upstreamStatus().get().revision()).contains(LoopbackRepository.REVISION_TWO);
+            assertThat(report.failure()).isEmpty();
+            assertThat(report.changedLocales()).containsExactly("fr_FR");
+            LanguageCatalogMerge.MergeResult result = report.merged().get("fr_FR");
+            assertThat(result.kept()).containsExactly(SwitcherMessages.MODE_CREATIVE.id());
+            assertThat(result.added()).containsExactly(SwitcherMessages.MODE_ADVENTURE.id());
+            String merged = Files.readString(service.languageFile("fr_FR").toPath());
+            assertThat(merged).startsWith("# fr v2\n").contains("Survie v2", "Bâtisseur", "Aventure")
+                    .doesNotContain("Créatif v2");
+            assertThat(Files.readString(directory.resolve("languages/.upstream/fr_FR.toml"))).contains("Créatif v2");
+            assertThat(Files.readString(service.languageFile("pirate").toPath())).isEqualTo(custom);
+            assertThat(LanguageAudience.call(playerId, () -> service.render(SwitcherMessages.MODE_ADVENTURE)))
+                    .isEqualTo("Aventure");
+            assertThat(service.upstreamStatus()).isPresent();
+            assertThat(service.upstreamStatus().get().revision()).contains(TestRepository.REVISION_TWO);
 
-                LanguageUpstreamSync.SyncReport unchanged = service.updateAction().update().get(10L, TimeUnit.SECONDS);
+            LanguageUpstreamSync.SyncReport unchanged = service.updateAction().update().get(10L, TimeUnit.SECONDS);
 
-                assertThat(unchanged.unchanged()).isTrue();
-                assertThat(unchanged.changedLocales()).isEmpty();
-                assertThat(Files.readString(service.languageFile("fr_FR").toPath())).isEqualTo(merged);
-            } finally {
-                service.close();
-            }
+            assertThat(unchanged.unchanged()).isTrue();
+            assertThat(unchanged.changedLocales()).isEmpty();
+            assertThat(Files.readString(service.languageFile("fr_FR").toPath())).isEqualTo(merged);
+        } finally {
+            service.close();
         }
     }
 
     @Test
     void repeatedChecksInsideTheMinimumIntervalReportTheCooldown() throws Exception {
-        try (LoopbackRepository repository = new LoopbackRepository()) {
-            URI root = URI.create("http://127.0.0.1:" + repository.server.getAddress().getPort() + "/");
-            LanguageService service = new LanguageService(directory.toFile(),
-                    Logger.getLogger(LanguageServiceTest.class.getName()), root.resolve("api/"), root.resolve("raw/"),
-                    Duration.ofMinutes(5L));
-            try {
-                service.reload("en_US");
-                assertThat(service.startUpstreamCheck().get(10L, TimeUnit.SECONDS).coolingDown()).isFalse();
+        TestRepository repository = new TestRepository();
+        LanguageService service = repository.service(directory, Duration.ofMinutes(5L));
+        try {
+            service.reload("en_US");
+            assertThat(service.startUpstreamCheck().get(10L, TimeUnit.SECONDS).coolingDown()).isFalse();
 
-                LanguageUpstreamSync.SyncReport repeated = service.updateAction().update().get(10L, TimeUnit.SECONDS);
+            LanguageUpstreamSync.SyncReport repeated = service.updateAction().update().get(10L, TimeUnit.SECONDS);
 
-                assertThat(repeated.coolingDown()).isTrue();
-                assertThat(repeated.cooldownRemaining()).isNotBlank();
-            } finally {
-                service.close();
-            }
+            assertThat(repeated.coolingDown()).isTrue();
+            assertThat(repeated.cooldownRemaining()).isNotBlank();
+        } finally {
+            service.close();
         }
     }
 
@@ -509,59 +511,52 @@ class LanguageServiceTest {
         Files.writeString(directory.resolve("languages/" + locale + ".toml"), content);
     }
 
-    private static final class LoopbackRepository implements AutoCloseable {
+    private static final class TestRepository {
         private static final String REVISION_ONE = "1111111111111111111111111111111111111111";
         private static final String REVISION_TWO = "2222222222222222222222222222222222222222";
 
-        private final HttpServer server;
+
         private final AtomicReference<String> revision = new AtomicReference<>(REVISION_ONE);
         private final Map<String, String> files = new ConcurrentHashMap<>();
 
-        private LoopbackRepository() throws IOException {
-            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/api/", this::api);
-            server.createContext("/raw/", this::raw);
-            server.start();
+        private LanguageService service(Path dataFolder) throws IOException, InterruptedException {
+            return service(dataFolder, Duration.ZERO);
         }
 
-        private LanguageService service(Path dataFolder) {
-            URI root = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
-            return new LanguageService(dataFolder.toFile(), Logger.getLogger(LanguageServiceTest.class.getName()),
-                    root.resolve("api/"), root.resolve("raw/"), Duration.ZERO);
+        private LanguageService service(Path dataFolder, Duration interval) throws IOException, InterruptedException {
+            HttpClient client = mock(HttpClient.class);
+            when(client.send(any(HttpRequest.class), any())).thenAnswer(call -> respond(call.getArgument(0)));
+            HttpClient.Builder builder = mock(HttpClient.Builder.class, RETURNS_SELF);
+            when(builder.build()).thenReturn(client);
+            URI root = URI.create("https://languages.invalid/");
+            try (var clients = mockStatic(HttpClient.class)) {
+                clients.when(HttpClient::newBuilder).thenReturn(builder);
+                return new LanguageService(dataFolder.toFile(), Logger.getLogger(LanguageServiceTest.class.getName()),
+                        root.resolve("api/"), root.resolve("raw/"), interval);
+            }
         }
 
-        @Override
-        public void close() {
-            server.stop(0);
-        }
-
-        private void api(HttpExchange exchange) throws IOException {
+        @SuppressWarnings("unchecked")
+        private HttpResponse<InputStream> respond(HttpRequest request) {
+            String path = request.uri().getPath();
             String etag = "\"" + revision.get() + "\"";
-            if (etag.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
-                exchange.sendResponseHeaders(304, -1);
-                exchange.close();
-                return;
+            HttpResponse<InputStream> response = mock(HttpResponse.class);
+            String content;
+            if (path.startsWith("/api/")) {
+                boolean unchanged = request.headers().firstValue("If-None-Match").filter(etag::equals).isPresent();
+                when(response.statusCode()).thenReturn(unchanged ? 304 : 200);
+                content = unchanged ? "" : "[{\"sha\":" + etag + "}]";
+            } else if (path.startsWith("/raw/")) {
+                String[] parts = path.split("/");
+                content = files.get(parts[4] + "/" + parts[parts.length - 1].replace(".toml", ""));
+                when(response.statusCode()).thenReturn(content == null ? 404 : 200);
+            } else {
+                throw new AssertionError("Unexpected request: " + request.uri());
             }
-            exchange.getResponseHeaders().set("ETag", etag);
-            byte[] response = ("[{\"sha\":\"" + revision.get() + "\"}]").getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody().write(response);
-            exchange.close();
-        }
-
-        private void raw(HttpExchange exchange) throws IOException {
-            String[] parts = exchange.getRequestURI().getPath().split("/");
-            String key = parts[4] + "/" + parts[parts.length - 1].replace(".toml", "");
-            String content = files.get(key);
-            if (content == null) {
-                exchange.sendResponseHeaders(404, -1);
-                exchange.close();
-                return;
-            }
-            byte[] response = content.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, response.length);
-            exchange.getResponseBody().write(response);
-            exchange.close();
+            when(response.headers()).thenReturn(HttpHeaders.of(Map.of("ETag", List.of(etag)), (k, v) -> true));
+            when(response.body()).thenReturn(new ByteArrayInputStream(
+                    content == null ? new byte[0] : content.getBytes(StandardCharsets.UTF_8)));
+            return response;
         }
     }
 }

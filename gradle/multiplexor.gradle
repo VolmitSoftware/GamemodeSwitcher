@@ -1,0 +1,20 @@
+afterEvaluate {
+    File packedArchive = tasks.named('packedJar').get().outputJar.get().asFile
+    rootProject.ext.multiplexor = [
+        schema: 1,
+        id: 'gamemodeswitcher',
+        name: rootProject.name,
+        sourceDependencies: ['volmlib'],
+        targets: [[
+            id: 'bukkit',
+            tasks: ['check', 'packedJar'],
+            java: 25,
+            artifacts: [[
+                path: relativePath(packedArchive),
+                role: 'runtime',
+                platforms: ['plugin'],
+                minecraftVersions: [providers.gradleProperty('bukkitMinecraftRange').get()]
+            ]]
+        ]]
+    ]
+}
