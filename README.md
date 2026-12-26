@@ -11,7 +11,11 @@ Run `/gsw` for help. Configuration and installed translations reload automatical
 ## Build
 
 ```bash
+git clone https://github.com/VolmitSoftware/GamemodeSwitcher.git
+cd GamemodeSwitcher
 ./gradlew build
 ```
+
+A `VolmLib` checkout beside this folder is used when its `volmLibVersion` is the same as in `gradle.properties` here; another version stops the build. `-PuseLocalVolmLib=false` takes the published VolmLib.
 
 Use JDK 25 and `.\gradlew.bat build` on Windows. Output: `build/libs/` and `../BUILDS/GamemodeSwitcher.jar`.
